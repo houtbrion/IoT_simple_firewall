@@ -1,0 +1,25 @@
+
+mqtt:
+  server: '192.168.11.38'
+  port: 1883
+  topic: 'arduino/simple'
+
+sequence:
+  - class : 'command'
+    id: 0
+    type: 202
+    time: 123456789
+    command: 6
+    paramSize: 1
+    param: [
+      {
+        mode: 1
+      }
+    ]
+
+
+scenario:
+  - 1. 正方向で順番にLEDを点灯
+  - 2. 逆方向で順番にLEDを点灯
+
+
