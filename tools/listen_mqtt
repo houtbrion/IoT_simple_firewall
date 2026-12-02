@@ -21,6 +21,9 @@ messages = 0
 lastTime = 0
 lastMessages = 0
 
+# 出力制御
+verbose = False
+
 # グローバルワーク変数
 mqtt_topic = ''
 
@@ -32,8 +35,9 @@ def loadMqttConfig(input_file_name):
     sequence = config['sequence']
 
 def output_data(topic, data):
-    global interval, lastTime, messages, lastMessages
-    print( 'id : ' + str(data['id']) + ', type: ' + str(data['type']) + ', time: ' + str(data['time']) + ', command: ' + str(data['command']) + ', paramSize: ' + str(data['paramSize']) + ', param: ' + str(data['param']))
+    global interval, lastTime, messages, lastMessages, verbose
+    if verbose:
+        print( 'id : ' + str(data['id']) + ', type: ' + str(data['type']) + ', time: ' + str(data['time']) + ', command: ' + str(data['command']) + ', paramSize: ' + str(data['paramSize']) + ', param: ' + str(data['param']))
     messages += 1
     currentTime = time.time()
     duration = currentTime - lastTime
@@ -90,8 +94,10 @@ if __name__ == "__main__":
     lastTime = time.time()
     parser = argparse.ArgumentParser()
     parser.add_argument("filename", help="MQTT設定ファイル名")
+    parser.add_argument("--verbose", action="store_true", help="詳細表示")
     args = parser.parse_args()
     loadMqttConfig(args.filename)
+    verbose = args.verbose
     mqtt_listen(mqtt['server'], mqtt['port'], mqtt['topic'])
     while True:
         time.sleep(1)
