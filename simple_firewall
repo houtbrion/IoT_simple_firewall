@@ -817,6 +817,8 @@ allowPortListTCP = [
 1002, # TCP,     : Opsware agent (aka cogbot)
 1010, # TCP,     : ThinLinc Web Administration
 1883, # TCP, UDP : Message Queuing Telemetry Transport (MQTT)
+5201, # TCP, UDP : iperf3
+5202, # TCP, UDP : iperf2
 ]
 
 allowPortListUDP = [
@@ -1067,6 +1069,8 @@ allowPortListUDP = [
 1002, # TCP,     : Opsware agent (aka cogbot)
 1010, # TCP,     : ThinLinc Web Administration
 1883, # TCP, UDP : Message Queuing Telemetry Transport (MQTT)
+5201, # TCP, UDP : iperf3
+5202, # TCP, UDP : iperf2
 ]
 
 allowArpOpCode = [
