@@ -412,7 +412,8 @@ serverMacList = [
   0x080027157b59,
   0x08002728ab7e, # VM NetService
   0xb827ebbce014, # Raspberry Pi wifi
-  0x00e5f1038318, # Baffalo wifi (router)
+  0x00e5f1038318, # Baffalo wifi (gateway of the room)
+  0x00e5f1f39c50, # Baffalo wifi (gateway of the experiment network)
   0x98EECBcf3622  # Celcuius
 ]
 
