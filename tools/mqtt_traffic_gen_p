@@ -1,0 +1,166 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+
+from paho.mqtt import client as mqtt_client
+import json
+import yaml
+import random
+import time
+import argparse
+import signal
+import sys
+import time
+#
+import threading
+
+# スレッド関係
+lock_counter = threading.Lock()
+shared_counter = []
+lock_mqttSender = threading.Lock()
+shared_mqttSender = []
+
+# MQTTパラメータ
+MQTT_TIMEOUT = 5
+
+# 出力制御
+verbose = False
+
+# 計量パラメータ
+interval = 10
+
+#
+endTime = 0
+total_messages = 0
+
+def loadMqttConfig(input_file_name):
+    global mqtt, sequence
+    with open(input_file_name, 'r', encoding="utf-8") as yml:
+        config = yaml.safe_load(yml)
+    mqtt = config['mqtt']
+    sequence = config['sequence']
+
+def connect_mqtt(server, port):
+    global verbose
+    def on_connect(client, userdata, flags, rc, properties):
+        if rc == 0:
+            mqttConnectionMsg = "MQTTブローカーへ接続成功"
+        else:
+            mqttConnectionMsg = "MQTTブローカーへ接続失敗, エラーコード = " + str(rc)
+        if verbose:
+            print(mqttConnectionMsg)
+    client_id = f'publish-{random.randint(0, 1000)}'
+    client = mqtt_client.Client(mqtt_client.CallbackAPIVersion.VERSION2, client_id)
+    client.on_connect = on_connect
+    client.connect(server, port )
+    return client
+
+def publish(server, port, topic, msg):
+    global lock_mqttSender, shared_mqttSender
+    msg_count = 1
+    while True:
+        mqttSender = connect_mqtt(server, port)
+        mqttSender.loop_start()
+        with lock_mqttSender:  # 競合を防ぐ
+            shared_mqttSender.append(mqttSender)
+        result = mqttSender.publish(topic, json.dumps(msg))
+        status = result[0]
+        if status == 0:
+            mqttSender.loop_stop()
+            mqttSender.disconnect()
+            return "送信成功"
+        msg_count += 1
+        if msg_count > MQTT_TIMEOUT:
+            mqttSender.loop_stop()
+            mqttSender.disconnect()
+            return "送信失敗"
+
+def mqtt_publish(thread_id):
+    global interval, sequence, mqtt, verbose, lastTime, currentTime, lock_counter, shared_counter, endTime
+    counter = 0
+    messages = 0
+    lastTime = time.time()
+    lastMessages = 0
+    currentTime = time.time()
+    while True:
+        for i in range(len(sequence)):
+            if 'wait' == sequence[i]['class']:
+                sec = int(sequence[i]['value'])
+                if verbose:
+                    print('No.' + str(counter+1) + ' : ' + 'wait ' + str(sequence[i]['value']) + 'sec')
+                time.sleep(sec)
+            elif 'command' == sequence[i]['class']:
+                msgData = ''
+                for i in range(sequence[i]['value']):
+                    val = i % 10
+                    msgData += str(val)
+                sendData = {}
+                sendData['data'] = msgData
+                commandStr = json.dumps(sendData)
+                if (len(commandStr) > 100):
+                    commandStr = commandStr[0:20] + '...'
+                if verbose:
+                    print("Action No." + str(counter+1) + " : " + commandStr)
+                result = publish(mqtt['server'], mqtt['port'], mqtt['topic'], sendData)
+                if result == "送信成功":
+                    shared_counter[thread_id] += 1
+                    messages += 1
+                if verbose:
+                    print(result)
+                currentTime = time.time()
+                duration = currentTime - lastTime
+                if duration > interval:
+                    print('performance: '+str(currentTime) + " " +str((messages - lastMessages)/duration)+' 個/秒のメッセージ送信に成功, トータル ' + str(messages) + ' 個のメッセージを送信')
+                    lastMessages = messages
+                    lastTime = currentTime
+            counter+=1
+        if (currentTime > endTime):
+            break
+    print("MQTT送信完了")
+    print('performance: '+str(currentTime) + " " +str((messages - lastMessages)/duration)+' 個/秒のメッセージ送信に成功, トータル ' + str(messages) + ' 個のメッセージを送信')
+
+def handle_exit(signum, frame):
+    global messages, shared_mqttSender, messages, total_interval, lastTime, currentTime, threads_num, total_messages, total_interval
+    with lock_mqttSender:
+        for sender in shared_mqttSender:
+            sender.loop_stop()
+            sender.disconnect()
+    for i in range(threads_num):
+        total_messages += shared_counter[i]
+    #print('performance: '+str(currentTime) + " " +str((messages - lastMessages)/total_interval)+' 個/秒のメッセージ送信に成功, トータル ' + str(messages) + ' 個のメッセージを送信')
+    print(f"全スレッドの合計メッセージ送信数: {total_messages}")
+    print(f"メッセージ送信性能: {total_messages/total_interval} 個/秒")
+    print(f"シグナル {signum} を受信。後処理して終了します。")
+    sys.exit(0)
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGINT, handle_exit)
+    signal.signal(signal.SIGTERM, handle_exit)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("filename", help="MQTT設定ファイル名")
+    parser.add_argument("t", type=int, help="0なら無限繰り返し実行，1以上は秒数繰り返し．")
+    parser.add_argument("p", type=int, help="同時実行スレッド数．")
+    parser.add_argument("--verbose", action="store_true", help="詳細表示")
+    args = parser.parse_args()
+    verbose = args.verbose
+    loadMqttConfig(args.filename)
+    if args.t <10:
+        print("tは10以上の整数を指定してください．")
+        sys.exit(1)
+    if args.p <1:
+        print("pは1以上の整数を指定してください．")
+        sys.exit(1)
+    endTime = int(time.time()) + args.t
+    threads = [threading.Thread(target=mqtt_publish, args=(i,)) for i in range(args.p)]
+    threads_num = args.p
+    total_interval = args.t
+    for i in (range(len(threads))):
+        shared_counter.append(0)
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    for i in range(len(threads)):
+        print(f"スレッド {i} は終了しました。")
+        total_messages += shared_counter[i]
+    print(f"全スレッドの合計メッセージ送信数: {total_messages}")
+    print(f"メッセージ送信性能: {total_messages/total_interval} 個/秒")
